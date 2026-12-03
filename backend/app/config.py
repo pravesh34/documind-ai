@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 AuthMode = Literal["none", "api-key"]
 Environment = Literal["development", "test", "production"]
 LLMProvider = Literal["auto", "ollama", "gemini", "groq", "openrouter", "none"]
-EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "deterministic"]
+EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "cohere", "deterministic"]
 
 
 class Settings(BaseSettings):
@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     hf_api_token: str | None = None
     hf_embedding_model: str = "BAAI/bge-small-en-v1.5"
 
+    cohere_api_key: str | None = None
+    cohere_embedding_model: str = "embed-english-v3.0"
+
     ai_timeout_seconds: float = 30.0
     ai_max_retries: int = 2
     embedding_dimensions: int = 768
@@ -172,6 +175,8 @@ class Settings(BaseSettings):
             raise ValueError("GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini")
         if self.embedding_provider == "huggingface" and not self.hf_api_token:
             raise ValueError("HF_API_TOKEN is required when EMBEDDING_PROVIDER=huggingface")
+        if self.embedding_provider == "cohere" and not self.cohere_api_key:
+            raise ValueError("COHERE_API_KEY is required when EMBEDDING_PROVIDER=cohere")
 
         return self
 
