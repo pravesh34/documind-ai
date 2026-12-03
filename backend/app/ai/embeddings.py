@@ -188,6 +188,15 @@ def _cohere(settings: Settings) -> Embeddings:
     )
 
 
+def _voyage(settings: Settings) -> Embeddings:
+    from langchain_voyageai import VoyageAIEmbeddings
+
+    return VoyageAIEmbeddings(
+        model=settings.voyage_embedding_model,
+        voyage_api_key=settings.voyage_api_key,
+    )
+
+
 def build_embeddings(settings: Settings) -> FallbackEmbeddings:
     providers: list[tuple[str, Embeddings]] = []
 
@@ -207,6 +216,8 @@ def build_embeddings(settings: Settings) -> FallbackEmbeddings:
         add("huggingface", _huggingface)
     elif settings.embedding_provider == "cohere":
         add("cohere", _cohere)
+    elif settings.embedding_provider == "voyage":
+        add("voyage", _voyage)
     else:  # auto — free hosted providers first, then local Ollama
         if settings.gemini_api_key:
             add("gemini", _gemini)
@@ -214,6 +225,8 @@ def build_embeddings(settings: Settings) -> FallbackEmbeddings:
             add("huggingface", _huggingface)
         if settings.cohere_api_key:
             add("cohere", _cohere)
+        if settings.voyage_api_key:
+            add("voyage", _voyage)
         if tcp_endpoint_open(settings.ollama_base_url):
             add("ollama", _ollama)
 

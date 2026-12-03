@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 AuthMode = Literal["none", "api-key"]
 Environment = Literal["development", "test", "production"]
 LLMProvider = Literal["auto", "ollama", "gemini", "groq", "openrouter", "none"]
-EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "cohere", "deterministic"]
+EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "cohere", "voyage", "deterministic"]
 
 
 class Settings(BaseSettings):
@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     cohere_api_key: str | None = None
     cohere_embedding_model: str = "embed-english-v3.0"
 
+    voyage_api_key: str | None = None
+    voyage_embedding_model: str = "voyage-3-large"
+
     ai_timeout_seconds: float = 30.0
     ai_max_retries: int = 2
     embedding_dimensions: int = 768
@@ -177,6 +180,8 @@ class Settings(BaseSettings):
             raise ValueError("HF_API_TOKEN is required when EMBEDDING_PROVIDER=huggingface")
         if self.embedding_provider == "cohere" and not self.cohere_api_key:
             raise ValueError("COHERE_API_KEY is required when EMBEDDING_PROVIDER=cohere")
+        if self.embedding_provider == "voyage" and not self.voyage_api_key:
+            raise ValueError("VOYAGE_API_KEY is required when EMBEDDING_PROVIDER=voyage")
 
         return self
 

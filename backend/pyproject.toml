@@ -26,6 +26,7 @@ dependencies = [
   "langchain-openai>=0.3.0",
   "langchain-huggingface>=0.1.2",
   "langchain-cohere>=0.1.0",
+  "langchain-voyageai>=0.1.0",
   "langgraph>=0.2.60",
   "pypdf>=5.1.0",
   "python-multipart>=0.0.20",
