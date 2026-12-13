@@ -93,6 +93,22 @@ def _openrouter(settings: Settings) -> tuple[str, BaseChatModel]:
     return f"openrouter:{settings.openrouter_chat_model}", model
 
 
+def _nvidia_nim(settings: Settings) -> tuple[str, BaseChatModel]:
+    """NVIDIA NIM (NVIDIA Inference Microservices) - OpenAI-compatible API."""
+    from langchain_openai import ChatOpenAI
+
+    model = ChatOpenAI(
+        model=settings.nvidia_chat_model,
+        api_key=settings.nvidia_api_key,
+        base_url=settings.nvidia_base_url,
+        temperature=0.0,
+        max_tokens=1_024,
+        timeout=settings.ai_timeout_seconds,
+        max_retries=0,
+    )
+    return f"nvidia:{settings.nvidia_chat_model}", model
+
+
 def build_chat_chain(settings: Settings) -> ChatChain:
     """Build an ordered chat chain with retries and fallbacks."""
     candidates: list[tuple[str, BaseChatModel]] = []
@@ -117,6 +133,8 @@ def build_chat_chain(settings: Settings) -> ChatChain:
         add(_groq)
     if mode in {"auto", "openrouter"} and settings.openrouter_api_key:
         add(_openrouter)
+    if mode in {"auto", "nvidia"} and settings.nvidia_api_key:
+        add(_nvidia_nim)
     if mode in {"auto", "ollama"}:
         if mode == "ollama" or tcp_endpoint_open(settings.ollama_base_url):
             add(_ollama)

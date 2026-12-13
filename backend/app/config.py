@@ -14,7 +14,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 AuthMode = Literal["none", "api-key"]
 Environment = Literal["development", "test", "production"]
-LLMProvider = Literal["auto", "ollama", "gemini", "groq", "openrouter", "none"]
+LLMProvider = Literal["auto", "ollama", "gemini", "groq", "openrouter", "nvidia", "none"]
 EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "cohere", "voyage", "deterministic"]
 
 
@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_chat_model: str = "meta-llama/llama-3.3-70b-instruct:free"
 
+    # NVIDIA NIM (NVIDIA Inference Microservices)
+    nvidia_api_key: str | None = None
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_chat_model: str = "nvidia/nemotron-3-ultra"
+
     hf_api_token: str | None = None
     hf_embedding_model: str = "BAAI/bge-small-en-v1.5"
 
@@ -174,6 +179,8 @@ class Settings(BaseSettings):
             raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq")
         if self.llm_provider == "openrouter" and not self.openrouter_api_key:
             raise ValueError("OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter")
+        if self.llm_provider == "nvidia" and not self.nvidia_api_key:
+            raise ValueError("NVIDIA_API_KEY is required when LLM_PROVIDER=nvidia")
         if self.embedding_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini")
         if self.embedding_provider == "huggingface" and not self.hf_api_token:
