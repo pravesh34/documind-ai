@@ -27,6 +27,8 @@ def page_to_dict(page: DocumentPage) -> dict[str, Any]:
         "pageNumber": page.page_number,
         "text": page.text,
         "charCount": page.char_count,
+        "sectionLabel": page.section_label,
+        "sourceType": page.source_type,
     }
 
 
@@ -76,6 +78,7 @@ def document_to_dict(document: DocumentRecord, *, include_chunks: bool = True) -
         "uploadedAt": _iso(document.uploaded_at),
         "summary": document.summary,
         "errorMessage": document.error_message,
+        "sourceType": document.source_type,
         "pages": [page_to_dict(page) for page in document.pages],
     }
     if include_chunks:
@@ -94,6 +97,7 @@ def citation_to_dict(citation: Citation) -> dict[str, Any]:
         "lexicalScore": round(citation.lexical_score, 4),
         "combinedScore": round(citation.combined_score, 4),
         "source": citation.source,
+        "sectionLabel": getattr(citation, "section_label", None),
     }
 
 

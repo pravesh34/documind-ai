@@ -60,6 +60,12 @@ def resolve_runtime(
     overrides = parse_ai_overrides(x_ai_config)
     if overrides is None:
         return container, None
+    if overrides.ollama_base_url and not container.settings.client_ollama_url_allowed:
+        raise AppError(
+            422,
+            "INVALID_AI_CONFIG",
+            "ollamaBaseUrl overrides are disabled on this server.",
+        )
     runtime = build_request_runtime(container, apply_overrides(container.settings, overrides))
     return runtime, overrides
 
@@ -199,6 +205,25 @@ def build_router(settings: Settings, limiter: Limiter) -> APIRouter:
             "documents": [summary_to_dict(item) for item in summaries],
             "total": total,
         }
+
+    @router.get("/documents/supported-types")
+    async def supported_types(
+        request: Request,
+        auth: AuthContext = Depends(require_auth),
+    ) -> dict:
+        """Return supported document types for the upload UI."""
+        types = [
+            {"extension": "pdf", "label": "PDF", "mime": "application/pdf"},
+            {"extension": "docx", "label": "Word Document", "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+            {"extension": "pptx", "label": "PowerPoint Presentation", "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+            {"extension": "xlsx", "label": "Excel Spreadsheet", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+            {"extension": "csv", "label": "CSV", "mime": "text/csv"},
+            {"extension": "html, htm", "label": "HTML", "mime": "text/html"},
+            {"extension": "json", "label": "JSON", "mime": "application/json"},
+            {"extension": "epub", "label": "EPUB", "mime": "application/epub+zip"},
+            {"extension": "txt, md, rst, log, py, js, ts, ...", "label": "Text / Source Code", "mime": "text/plain"},
+        ]
+        return {"types": types}
 
     # Chat ---------------------------------------------------------------
     @router.post("/chat", response_model=ChatResponse)

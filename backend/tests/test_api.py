@@ -344,3 +344,17 @@ def test_eval_run_accepts_ai_overrides(client: TestClient):
     assert response.status_code == 200
     report = response.json()["report"]
     assert report["totalTests"] > 0
+
+
+def test_ollama_url_override_blocked_when_disallowed():
+    import json
+
+    app = create_app(make_settings(allow_client_ollama_url=False))
+    with TestClient(app) as test_client:
+        response = test_client.post(
+            f"{API}/retrieval",
+            headers={"x-ai-config": json.dumps({"ollamaBaseUrl": "http://10.0.0.1:11434"})},
+            json={"query": "What was net revenue?"},
+        )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_AI_CONFIG"

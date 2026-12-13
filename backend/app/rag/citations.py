@@ -84,6 +84,7 @@ def select_citations(
             lexical_score=0.0,
             combined_score=0.0,
             source="dense",
+            section_label=getattr(chunk, "section_label", None),
         )
         for chunk in selected[:limit]
     ]
@@ -108,6 +109,7 @@ def apply_retrieval_scores(citations: list[Citation], scored: list[ScoredChunk])
                 lexical_score=round(item.lexical, 4),
                 combined_score=round(item.score, 4),
                 source=item.source,
+                section_label=citation.section_label,
             )
         )
     return enriched

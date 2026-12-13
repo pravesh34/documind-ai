@@ -20,6 +20,8 @@ class DocumentPage:
     page_number: int
     text: str
     char_count: int
+    section_label: str | None = None  # e.g., "Slide 4", "Sheet: Revenue", "Chapter 2"
+    source_type: str | None = None  # pdf, docx, pptx, xlsx, csv, html, json, epub, text
 
 
 @dataclass(slots=True)
@@ -36,6 +38,7 @@ class ChunkRecord:
     token_count: int = 0
     start_char: int = 0
     end_char: int = 0
+    section_label: str | None = None
 
 
 @dataclass(slots=True)
@@ -55,6 +58,7 @@ class DocumentRecord:
     chunks: list[ChunkRecord] = field(default_factory=list)
     summary: str | None = None
     error_message: str | None = None
+    source_type: str | None = None  # pdf, docx, pptx, xlsx, csv, html, json, epub, text
 
 
 @dataclass(slots=True)
@@ -83,6 +87,7 @@ class Citation:
     lexical_score: float = 0.0
     combined_score: float = 0.0
     source: RetrievalSource = "dense"
+    section_label: str | None = None
 
 
 @dataclass(slots=True)

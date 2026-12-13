@@ -15,7 +15,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 AuthMode = Literal["none", "api-key"]
 Environment = Literal["development", "test", "production"]
 LLMProvider = Literal["auto", "ollama", "gemini", "groq", "openrouter", "nvidia", "none"]
-EmbeddingProvider = Literal["auto", "ollama", "gemini", "huggingface", "cohere", "voyage", "deterministic"]
+EmbeddingProvider = Literal[
+    "auto", "ollama", "gemini", "huggingface", "cohere", "voyage", "deterministic"
+]
 
 
 class Settings(BaseSettings):
@@ -68,6 +70,10 @@ class Settings(BaseSettings):
 
     # Security ------------------------------------------------------------
     auth_mode: AuthMode | None = None
+    # Let clients point the server at their own Ollama via the x-ai-config
+    # header. Off in production by default: a client-chosen URL makes the
+    # server connect to arbitrary hosts (SSRF).
+    allow_client_ollama_url: bool | None = None
     api_keys: str = ""
     rate_limit_enabled: bool = True
     rate_limit_default: str = "300/minute"
@@ -99,7 +105,7 @@ class Settings(BaseSettings):
     # NVIDIA NIM (NVIDIA Inference Microservices)
     nvidia_api_key: str | None = None
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
-    nvidia_chat_model: str = "nvidia/nemotron-3-ultra"
+    nvidia_chat_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
 
     hf_api_token: str | None = None
     hf_embedding_model: str = "BAAI/bge-small-en-v1.5"
@@ -138,6 +144,11 @@ class Settings(BaseSettings):
     entity_extraction_limit: int = 12
     max_history_turns: int = 12
 
+    # Multi-format ingestion ----------------------------------------------
+    max_sheet_rows: int = 5_000
+    max_slides: int = 500
+    max_pages_per_document: int = 2_000
+
     # Evaluation ----------------------------------------------------------
     eval_max_tests: int = 50
     eval_concurrency: int = 2
@@ -160,6 +171,12 @@ class Settings(BaseSettings):
             raise ValueError("EMBEDDING_DIMENSIONS must be between 64 and 2000")
         if self.retrieval_top_k < 1:
             raise ValueError("RETRIEVAL_TOP_K must be >= 1")
+        if not 1 <= self.max_sheet_rows <= 100_000:
+            raise ValueError("MAX_SHEET_ROWS must be between 1 and 100000")
+        if not 1 <= self.max_slides <= 5_000:
+            raise ValueError("MAX_SLIDES must be between 1 and 5000")
+        if not 1 <= self.max_pages_per_document <= 10_000:
+            raise ValueError("MAX_PAGES_PER_DOCUMENT must be between 1 and 10000")
 
         if self.environment == "production":
             if not self.database_url and not self.allow_memory_backend:
@@ -197,6 +214,12 @@ class Settings(BaseSettings):
         if self.auth_mode is not None:
             return self.auth_mode
         return "api-key" if self.environment == "production" else "none"
+
+    @property
+    def client_ollama_url_allowed(self) -> bool:
+        if self.allow_client_ollama_url is not None:
+            return self.allow_client_ollama_url
+        return self.environment != "production"
 
     @property
     def async_database_url(self) -> str | None:

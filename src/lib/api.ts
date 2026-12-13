@@ -123,6 +123,12 @@ export function describeError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Fetch supported document types for the upload UI. */
+export async function fetchSupportedTypes(): Promise<SupportedType[]> {
+  const data = await apiFetch<{ types: SupportedType[] }>('/documents/supported-types');
+  return data.types;
+}
+
 /** Download a binary endpoint (used by the source export) with auth headers. */
 export async function apiDownload(path: string, filename: string): Promise<void> {
   const response = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });

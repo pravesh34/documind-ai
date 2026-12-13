@@ -30,6 +30,7 @@ class ChunkDraft:
     chunk_index: int
     start_char: int
     end_char: int
+    section_label: str | None = None
 
 
 def build_splitter(settings: Settings) -> RecursiveCharacterTextSplitter:
@@ -73,6 +74,7 @@ def split_pages(pages: list[DocumentPage], settings: Settings) -> list[ChunkDraf
                     chunk_index=index,
                     start_char=start,
                     end_char=start + len(chunk_text),
+                    section_label=page.section_label,
                 )
             )
             index += 1
@@ -99,6 +101,7 @@ def to_chunk_records(
             token_count=token_count(draft.text),
             start_char=draft.start_char,
             end_char=draft.end_char,
+            section_label=draft.section_label,
         )
         for draft in drafts
     ]

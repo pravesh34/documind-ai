@@ -230,6 +230,16 @@ def build_embeddings(settings: Settings) -> FallbackEmbeddings:
         if tcp_endpoint_open(settings.ollama_base_url):
             add("ollama", _ollama)
 
+    if settings.embedding_dimensions < 1_024 and any(
+        name in {"cohere", "voyage"} for name, _ in providers
+    ):
+        # Cohere v3 vectors are not Matryoshka-trained, so truncating them to a
+        # smaller column silently ruins similarity search.
+        logger.warning(
+            "embedding provider returns 1024-d vectors; set EMBEDDING_DIMENSIONS=1024",
+            dimensions=settings.embedding_dimensions,
+        )
+
     embeddings = FallbackEmbeddings(providers, settings.embedding_dimensions)
     logger.info(
         "embedding providers ready",

@@ -8,12 +8,15 @@ export interface DocumentItem {
   status: 'pending' | 'processing' | 'ready' | 'error';
   uploadedAt: string;
   summary?: string;
+  sourceType?: string;
 }
 
 export interface DocumentPage {
   pageNumber: number;
   text: string;
   charCount: number;
+  sectionLabel?: string;
+  sourceType?: string;
 }
 
 export interface DocumentChunk {
@@ -26,6 +29,7 @@ export interface DocumentChunk {
   tokenCount: number;
   startChar: number;
   endChar: number;
+  sectionLabel?: string;
 }
 
 export interface DocumentDetail extends DocumentItem {
@@ -42,6 +46,7 @@ export interface Citation {
   similarityScore: number;
   lexicalScore?: number;
   combinedScore: number;
+  sectionLabel?: string;
 }
 
 export interface ChatMessage {
@@ -92,6 +97,12 @@ export interface BenchmarkRunReport {
   abstentionAccuracy: number;
   averageLatencyMs: number;
   results: BenchmarkResult[];
+}
+
+export interface SupportedType {
+  extension: string;
+  label: string;
+  mime: string;
 }
 
 export interface RepoFile {

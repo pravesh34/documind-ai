@@ -7,6 +7,7 @@ facts referenced by the benchmark dataset.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from app.rag.extractors import detect_file_type
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,14 +134,14 @@ If the evidence is insufficient the workflow abstains with a fixed, auditable me
 DEFAULT_DOCUMENTS: tuple[SeedDocument, ...] = (
     SeedDocument(
         title="Apex Holdings Q3 2026 Financial Report",
-        filename="apex-holdings-q3-2026.pdf",
-        mime_type="application/pdf",
+        filename="apex-holdings-q3-2026.txt",
+        mime_type="text/plain",
         text=APEX_REPORT,
     ),
     SeedDocument(
         title="SOC 2 Security & Encryption Policy",
-        filename="soc2-security-policy.pdf",
-        mime_type="application/pdf",
+        filename="soc2-security-policy.txt",
+        mime_type="text/plain",
         text=SOC2_POLICY,
     ),
     SeedDocument(

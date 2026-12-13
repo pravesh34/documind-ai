@@ -487,3 +487,20 @@ def test_apply_overrides_swaps_settings_fields():
     assert base.groq_chat_model != "llama-3.1-8b-instant"
     # Unlisted fields are inherited from the base.
     assert merged.embedding_dimensions == base.embedding_dimensions
+
+
+def test_client_ollama_url_defaults_off_in_production_only():
+    from app.config import Settings
+
+    production = Settings(
+        _env_file=None, environment="production", allow_memory_backend=True, api_keys="k"
+    )
+    assert production.client_ollama_url_allowed is False
+    assert Settings(_env_file=None, environment="development").client_ollama_url_allowed
+    assert Settings(
+        _env_file=None,
+        environment="production",
+        allow_memory_backend=True,
+        api_keys="k",
+        allow_client_ollama_url=True,
+    ).client_ollama_url_allowed

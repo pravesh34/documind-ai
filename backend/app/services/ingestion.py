@@ -14,7 +14,7 @@ from app.core.utils import sha256_bytes, sha256_text, truncate
 from app.domain import ChunkRecord, DocumentPage, DocumentRecord, utc_now
 from app.rag.chunking import split_pages, to_chunk_records
 from app.rag.entities import EntityExtractor
-from app.rag.extraction import detect_mime_type, extract_pdf_pages, split_text_into_pages
+from app.rag.extractors import detect_file_type, extract_pages, split_text_into_pages
 from app.repositories.base import DocumentRepository
 
 logger = get_logger("services.ingestion")
@@ -74,7 +74,7 @@ class IngestionService:
                 f"Text content exceeds {self.settings.max_text_chars} characters.",
             )
 
-        resolved_mime = detect_mime_type(filename, mime_type)
+        file_type = detect_file_type(filename, mime_type, data) if data is not None else "text"
         if data is not None:
             checksum = sha256_bytes(data)
             actual_size = len(data)
@@ -82,7 +82,7 @@ class IngestionService:
             checksum = sha256_text(text or "")
             actual_size = file_size or len((text or "").encode("utf-8"))
 
-        pages = await self._extract_pages(filename, resolved_mime, data, text)
+        pages = await self._extract_pages(filename, file_type, data, text)
         drafts = split_pages(pages, self.settings)
         if not drafts:
             raise AppError(
@@ -90,6 +90,9 @@ class IngestionService:
                 "EMPTY_DOCUMENT",
                 "No extractable text was found in the uploaded document.",
             )
+
+        # Determine source_type from pages (all pages should have the same type)
+        source_type = pages[0].source_type if pages and pages[0].source_type else None
 
         document_id = str(uuid.uuid4())
         chunks = to_chunk_records(
@@ -109,7 +112,7 @@ class IngestionService:
             title=title,
             filename=filename,
             file_size=actual_size,
-            mime_type=resolved_mime,
+            mime_type=mime_type,
             checksum=checksum,
             page_count=len([page for page in pages if page.text.strip()]) or len(pages),
             status="ready",
@@ -118,6 +121,7 @@ class IngestionService:
             pages=pages,
             chunks=chunks,
             summary=summarise(pages),
+            source_type=source_type,
         )
 
         await self.repository.save_document(document)
@@ -179,19 +183,20 @@ class IngestionService:
         text: str | None,
     ) -> list[DocumentPage]:
         if data is not None:
-            if mime_type == "application/pdf" or filename.lower().endswith(".pdf"):
-                return await asyncio.to_thread(extract_pdf_pages, data)
-            try:
-                decoded = data.decode("utf-8")
-            except UnicodeDecodeError as error:
-                raise AppError(
-                    415,
-                    "UNSUPPORTED_MEDIA_TYPE",
-                    "Only UTF-8 text and PDF uploads are supported.",
-                ) from error
-            return split_text_into_pages(decoded)
+            file_type = detect_file_type(filename, mime_type, data)
+            return await asyncio.to_thread(extract_pages, data, file_type, self.settings)
 
-        return split_text_into_pages(text or "")
+        if text is not None:
+            # For text content, create a fake bytes object and use the text extractor
+            # The text extractor will handle the encoding and splitting
+            text_bytes = text.encode("utf-8")
+            return await asyncio.to_thread(extract_pages, text_bytes, "text", self.settings)
+
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Provide a file or non-empty text content.",
+        )
 
     async def _enrich_entities(self, chunks: list[ChunkRecord]) -> None:
         if not self.settings.entity_extraction_enabled or not chunks:
