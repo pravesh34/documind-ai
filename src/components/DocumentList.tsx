@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   FileText,
   Trash2,
@@ -10,8 +10,8 @@ import {
   CheckCircle2,
   X,
 } from 'lucide-react';
-import { DocumentDetail, DocumentItem, DocumentChunk } from '../types';
-import { apiFetch, describeError } from '../lib/api';
+import { DocumentDetail, DocumentItem } from '../types';
+import { apiFetch } from '../lib/api';
 
 interface DocumentListProps {
   documents: DocumentItem[];
@@ -30,48 +30,6 @@ export const DocumentList: React.FC<DocumentListProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
-
-  const filteredDocs = documents.filter(
-    (d) =>
-      d.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.filename.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const handleViewDetails = async (id: string) => {
-    try {
-      const data = await apiFetch<{ document: DocumentDetail }>(`/documents/${id}`);
-      setSelectedDocDetail(data.document);
-    } catch (err) {
-      console.error('Failed to load document details', err);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this document and all associated vector embeddings?')) {
-      return;
-    }
-    setIsDeleting(id);
-    try {
-      await apiFetch<void>(`/documents/${id}`, { method: 'DELETE' });
-      onRefresh();
-      if (selectedDocDetail?.id === id) {
-        setSelectedDocDetail(null);
-      }
-    } catch (err) {
-      console.error('Failed to delete document', err);
-    } finally {
-      setIsDeleting(null);
-    }
-  };
-
-  const handleResetDefaults = async () => {
-    try {
-      await apiFetch('/documents/reset-defaults', { method: 'POST' });
-      onRefresh();
-    } catch (err) {
-      console.error('Failed to reload default enterprise docs', err);
-    }
-  };
 
   const getTypeIcon = (sourceType?: string) => {
     switch (sourceType) {

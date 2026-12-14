@@ -7,7 +7,6 @@ from app.core.errors import AppError
 from app.domain import DocumentPage
 from app.rag.extraction import split_text_into_pages
 
-
 # Text file extensions we handle
 TEXT_EXTENSIONS = {
     "txt", "md", "markdown", "rst", "log",
@@ -16,8 +15,8 @@ TEXT_EXTENSIONS = {
     "json", "xml", "csv", "html", "htm", "css", "scss", "less",
     "vue", "svelte", "jsx", "rb", "php", "pl", "pm", "swift", "kt",
     "scala", "clj", "ex", "exs", "erl", "hrl", "ml", "mli", "fs", "fsi", "fsx",
-    "dart", "lua", "r", "m", "mm", "swift", "vb", "cs", "fs",
-    "dockerfile", "makefile", "cmake", "gradle", "properties", "conf", "config",
+    "dart", "lua", "r", "m", "mm", "vb", "cs", "dockerfile", "makefile", "cmake", "gradle",
+    "properties", "conf", "config",
 }
 
 
@@ -45,8 +44,3 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
         page.source_type = "text"
         page.section_label = f"Page {page.page_number}"
     return pages
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("text", extract)

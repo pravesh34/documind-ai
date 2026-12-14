@@ -37,6 +37,7 @@ from app.core.serialization import (
 )
 from app.core.utils import content_tokens
 from app.domain import BenchmarkTestCase
+from app.rag.extractors.text import TEXT_EXTENSIONS
 
 
 def get_container(request: Request) -> Container:
@@ -160,24 +161,41 @@ def build_router(settings: Settings, limiter: Limiter) -> APIRouter:
         )
         return {"document": document_to_dict(document)}
 
+
+
     @router.get("/documents/supported-types")
     async def supported_types(
-        request: Request,
         auth: AuthContext = Depends(require_auth),
     ) -> dict:
         """Return supported document types for the upload UI."""
         types = [
             {"extension": "pdf", "label": "PDF", "mime": "application/pdf"},
-            {"extension": "docx", "label": "Word Document", "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
-            {"extension": "pptx", "label": "PowerPoint Presentation", "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
-            {"extension": "xlsx", "label": "Excel Spreadsheet", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+            {
+                "extension": "docx",
+                "label": "Word Document",
+                "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            },
+            {
+                "extension": "pptx",
+                "label": "PowerPoint Presentation",
+                "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            },
+            {
+                "extension": "xlsx",
+                "label": "Excel Spreadsheet",
+                "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            },
             {"extension": "csv", "label": "CSV", "mime": "text/csv"},
             {"extension": "html, htm", "label": "HTML", "mime": "text/html"},
             {"extension": "json", "label": "JSON", "mime": "application/json"},
             {"extension": "epub", "label": "EPUB", "mime": "application/epub+zip"},
-            {"extension": "txt, md, rst, log, py, js, ts, ...", "label": "Text / Source Code", "mime": "text/plain"},
+            {
+                "extension": ", ".join(sorted(TEXT_EXTENSIONS - {"csv", "html", "htm", "json"})),
+                "label": "Text / Source Code",
+                "mime": "text/plain"
+            },
         ]
-        return {"types": types}
+        return {"types": types, "maxUploadBytes": settings.max_upload_bytes}
 
     @router.get("/documents/{document_id}")
     async def get_document(

@@ -62,7 +62,7 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
 
         page_num += 1
         # Add chapter title if available
-        title = getattr(item, 'get_name', lambda: f"Chapter {page_num}")()
+        title = getattr(item, "title", "") or item.get_name() or f"Chapter {page_num}"
         if title and title != f"Chapter {page_num}":
             page_text = f"# {title}\n\n{extracted}"
         else:
@@ -73,7 +73,7 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
             text=page_text,
             char_count=len(page_text),
             source_type="epub",
-            section_label=title if title and title != f"Chapter {page_num}" else f"Chapter {page_num}",
+            section_label=title,
         ))
 
     return pages if pages else [DocumentPage(page_number=1, text="*(empty EPUB)*", char_count=15)]
@@ -81,22 +81,22 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
 
 def _extract_html_text(html: str) -> str:
     """Extract readable text from HTML (same logic as html.py)."""
+    remove_tags = {"script", "style", "nav", "header", "footer", "aside",
+                   "noscript", "iframe", "svg"}
     # Try BeautifulSoup first
     try:
         from bs4 import BeautifulSoup
 
         soup = BeautifulSoup(html, "html.parser")
 
-        REMOVE_TAGS = {"script", "style", "nav", "header", "footer", "aside", "noscript", "iframe", "svg"}
-
-        for tag in soup(REMOVE_TAGS):
+        for tag in soup(remove_tags):
             tag.decompose()
 
         def process_element(el):
             if el.name is None:
                 return str(el)
 
-            if el.name in REMOVE_TAGS:
+            if el.name in remove_tags:
                 return ""
 
             if el.name in {"h1", "h2", "h3", "h4", "h5", "h6"}:
@@ -140,7 +140,7 @@ def _extract_html_text(html: str) -> str:
                 self.ignore = 0
 
             def handle_starttag(self, tag, attrs):
-                if tag in {"script", "style", "nav", "header", "footer", "aside", "noscript", "iframe", "svg"}:
+                if tag in remove_tags:
                     self.ignore += 1
                     return
                 if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
@@ -172,8 +172,3 @@ def _extract_html_text(html: str) -> str:
         import re
         text = re.sub(r"\n{3,}", "\n\n", text)
         return text.strip()
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("epub", extract)

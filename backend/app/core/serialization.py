@@ -44,6 +44,7 @@ def chunk_to_dict(chunk: ChunkRecord) -> dict[str, Any]:
         "startChar": chunk.start_char,
         "endChar": chunk.end_char,
         "entities": list(chunk.entities),
+        "sectionLabel": chunk.section_label,
     }
 
 
@@ -60,6 +61,7 @@ def summary_to_dict(summary: DocumentSummary) -> dict[str, Any]:
         "uploadedAt": _iso(summary.uploaded_at),
         "summary": summary.summary,
         "errorMessage": summary.error_message,
+        "sourceType": summary.source_type,
     }
 
 
@@ -111,6 +113,7 @@ def citation_from_dict(payload: dict[str, Any]) -> Citation:
         similarity_score=float(payload.get("similarityScore", 0.0)),
         lexical_score=float(payload.get("lexicalScore", 0.0)),
         combined_score=float(payload.get("combinedScore", 0.0)),
+        section_label=payload.get("sectionLabel"),
         source=str(payload.get("source", "dense")),  # type: ignore[arg-type]
     )
 

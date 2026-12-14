@@ -80,8 +80,3 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
         ))
 
     return pages if pages else [DocumentPage(page_number=1, text="", char_count=0)]
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("pptx", extract)

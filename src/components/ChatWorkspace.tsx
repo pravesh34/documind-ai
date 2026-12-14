@@ -357,7 +357,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                             <div className="flex items-center gap-2 truncate">
                               <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                               <span className="truncate font-medium">{c.documentTitle}</span>
-                              <span className="text-slate-500 font-mono">p. {c.pageNumber}</span>
+                              <span className="text-slate-500 font-mono">{c.sectionLabel ?? ('p. ' + c.pageNumber)}</span>
                             </div>
                             <span className="font-mono text-[10px] text-slate-400 shrink-0">
                               score {c.similarityScore}
@@ -470,7 +470,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 <div className="flex items-center justify-between text-[11px] text-indigo-300 font-medium mb-1">
                   <span>Selected Citation Excerpt:</span>
                   <span className="font-mono text-indigo-400">
-                    Page {activeCitation.pageNumber} · Sim {activeCitation.similarityScore}
+                    {activeCitation.sectionLabel ?? ('Page ' + activeCitation.pageNumber)} · Sim {activeCitation.similarityScore}
                   </span>
                 </div>
                 <blockquote className="text-xs text-indigo-100 font-sans italic border-l-2 border-indigo-500 pl-2.5 py-0.5">
@@ -482,7 +482,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             {currentPage ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-800/80">
-                  <span>Page {currentPage.pageNumber} Raw Content</span>
+                  <span>{currentPage.sectionLabel ?? ('Page ' + currentPage.pageNumber)} · Source text</span>
                   <span className="font-mono">{currentPage.charCount} chars</span>
                 </div>
                 <div className="p-4 bg-slate-950 rounded border border-slate-800/80 font-mono text-[11px] text-slate-300 leading-relaxed whitespace-pre-wrap select-text">

@@ -32,13 +32,13 @@ logger = get_logger("db.postgres")
 CHUNK_COLUMNS = """
   c.chunk_id, c.tenant_id, c.document_id::text AS document_id, c.document_title,
   c.page_number, c.chunk_index, c.text, c.embedding::text AS embedding,
-  c.token_count, c.start_char, c.end_char
+  c.token_count, c.start_char, c.end_char, c.section_label
 """
 
 DOCUMENT_COLUMNS = """
   d.id::text AS id, d.tenant_id, d.title, d.filename, d.file_size, d.mime_type,
   d.checksum, d.page_count, d.status, d.embedding_status, d.summary,
-  d.error_message, d.pages, d.created_at
+  d.error_message, d.pages, d.created_at, d.source_type
 """
 
 
@@ -72,11 +72,12 @@ class PostgresDocumentRepository:
                     """
                     INSERT INTO documents (
                       id, tenant_id, title, filename, file_size, mime_type, checksum,
-                      page_count, status, embedding_status, summary, error_message, pages
+                      page_count, status, embedding_status, summary, error_message,
+                      pages, source_type
                     ) VALUES (
                       CAST(:id AS uuid), :tenant_id, :title, :filename, :file_size,
                       :mime_type, :checksum, :page_count, :status, :embedding_status,
-                      :summary, :error_message, CAST(:pages AS jsonb)
+                      :summary, :error_message, CAST(:pages AS jsonb), :source_type
                     )
                     ON CONFLICT (id) DO UPDATE SET
                       title = EXCLUDED.title,
@@ -90,6 +91,7 @@ class PostgresDocumentRepository:
                       summary = EXCLUDED.summary,
                       error_message = EXCLUDED.error_message,
                       pages = EXCLUDED.pages,
+                      source_type = EXCLUDED.source_type,
                       updated_at = now()
                     """
                 ),
@@ -106,12 +108,15 @@ class PostgresDocumentRepository:
                     "embedding_status": document.embedding_status,
                     "summary": document.summary,
                     "error_message": document.error_message,
+                    "source_type": document.source_type,
                     "pages": json.dumps(
                         [
                             {
                                 "pageNumber": page.page_number,
                                 "text": page.text,
                                 "charCount": page.char_count,
+                                "sourceType": page.source_type,
+                                "sectionLabel": page.section_label,
                             }
                             for page in document.pages
                         ]
@@ -489,6 +494,7 @@ class PostgresDocumentRepository:
                 "token_count": chunk.token_count,
                 "start_char": chunk.start_char,
                 "end_char": chunk.end_char,
+                "section_label": chunk.section_label,
             }
             for chunk in chunks
         ]
@@ -500,11 +506,11 @@ class PostgresDocumentRepository:
                     """
                     INSERT INTO chunks (
                       chunk_id, tenant_id, document_id, document_title, page_number,
-                      chunk_index, text, embedding, token_count, start_char, end_char
+                      chunk_index, text, embedding, token_count, start_char, end_char, section_label
                     ) VALUES (
                       :chunk_id, :tenant_id, CAST(:document_id AS uuid), :document_title,
                       :page_number, :chunk_index, :text, CAST(:embedding AS vector),
-                      :token_count, :start_char, :end_char
+                      :token_count, :start_char, :end_char, :section_label
                     )
                     ON CONFLICT (chunk_id) DO UPDATE SET
                       document_title = EXCLUDED.document_title,
@@ -514,7 +520,8 @@ class PostgresDocumentRepository:
                       embedding = EXCLUDED.embedding,
                       token_count = EXCLUDED.token_count,
                       start_char = EXCLUDED.start_char,
-                      end_char = EXCLUDED.end_char
+                      end_char = EXCLUDED.end_char,
+                      section_label = EXCLUDED.section_label
                     """
                 ),
                 batch,
@@ -592,6 +599,8 @@ def _document_from_row(row: Any, chunks: list[ChunkRecord]) -> DocumentRecord:
             page_number=int(item.get("pageNumber", index + 1)),
             text=str(item.get("text", "")),
             char_count=int(item.get("charCount", len(str(item.get("text", ""))))),
+            section_label=item.get("sectionLabel"),
+            source_type=item.get("sourceType"),
         )
         for index, item in enumerate(pages_payload or [])
         if isinstance(item, dict)
@@ -613,6 +622,7 @@ def _document_from_row(row: Any, chunks: list[ChunkRecord]) -> DocumentRecord:
         chunks=chunks,
         summary=row["summary"],
         error_message=row["error_message"],
+        source_type=row["source_type"],
     )
 
 
@@ -630,6 +640,7 @@ def _chunk_from_row(row: Any, entities: list[str]) -> ChunkRecord:
         token_count=int(row["token_count"] or 0),
         start_char=int(row["start_char"] or 0),
         end_char=int(row["end_char"] or 0),
+        section_label=row["section_label"],
     )
 
 

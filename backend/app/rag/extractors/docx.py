@@ -5,7 +5,6 @@ from __future__ import annotations
 from app.config import Settings
 from app.core.errors import AppError
 from app.domain import DocumentPage
-from app.rag.extraction import split_text_into_pages
 
 
 def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
@@ -69,11 +68,12 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
 
 def _split_by_headings(text: str, max_chars: int = 3000) -> list:
     """Split text into pages at heading boundaries."""
-    from app.domain import DocumentPage
     import re
 
+    from app.domain import DocumentPage
+
     # Split by markdown headings
-    heading_pattern = r"^(#{1,6}\s+.+)$"
+    heading_pattern = r"^#{1,6}[ \t]+.+$"
     sections = re.split(f"({heading_pattern})", text, flags=re.MULTILINE)
 
     pages: list[DocumentPage] = []
@@ -110,9 +110,7 @@ def _split_by_headings(text: str, max_chars: int = 3000) -> list:
         page.source_type = "docx"
         if page.section_label is None:
             page.section_label = f"Page {page.page_number}"
-    return pages if pages else [DocumentPage(page_number=1, text="", char_count=0, source_type="docx", section_label="Page 1")]
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("docx", extract)
+    return pages or [
+        DocumentPage(page_number=1, text="", char_count=0, source_type="docx",
+                     section_label="Page 1")
+    ]

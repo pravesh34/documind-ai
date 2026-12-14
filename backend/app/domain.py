@@ -75,6 +75,8 @@ class DocumentSummary:
     summary: str | None = None
     error_message: str | None = None
 
+    source_type: str | None = None
+
 
 @dataclass(slots=True)
 class Citation:
@@ -191,4 +193,5 @@ def to_summary(document: DocumentRecord) -> DocumentSummary:
         uploaded_at=document.uploaded_at,
         summary=document.summary,
         error_message=document.error_message,
+        source_type=document.source_type,
     )

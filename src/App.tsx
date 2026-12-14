@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
-import { DocumentManager } from './components/DocumentManager';
+import { DocumentList } from './components/DocumentList';
+import { UploadDropzone } from './components/UploadDropzone';
 import { ChatWorkspace } from './components/ChatWorkspace';
 import { BenchmarkLab } from './components/BenchmarkLab';
 import { ArchitectureExport } from './components/ArchitectureExport';
-import { DocumentItem } from './types';
+import { DocumentDetail, DocumentItem } from './types';
 import { apiFetch } from './lib/api';
 
 interface DocumentListResponse {
@@ -16,6 +17,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'documents' | 'chat' | 'benchmark' | 'export'>('chat');
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string | undefined>(undefined);
+  const [selectedDocDetail, setSelectedDocDetail] = useState<DocumentDetail | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
 
   const fetchDocuments = async () => {
@@ -54,12 +56,12 @@ export default function App() {
         )}
 
         {activeTab === 'documents' && (
-          <DocumentManager
+          <DocumentList
             documents={documents}
             onRefresh={fetchDocuments}
             onSelectDocumentForChat={handleSelectDocForChat}
-            isUploadOpen={isUploadOpen}
-            setIsUploadOpen={setIsUploadOpen}
+            selectedDocDetail={selectedDocDetail}
+            setSelectedDocDetail={setSelectedDocDetail}
           />
         )}
 
@@ -71,6 +73,9 @@ export default function App() {
           <ArchitectureExport />
         )}
       </main>
+      {isUploadOpen && (
+        <UploadDropzone onUploadComplete={fetchDocuments} onClose={() => setIsUploadOpen(false)} />
+      )}
     </div>
   );
 }

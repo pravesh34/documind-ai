@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, X, Loader2 } from 'lucide-react';
 import { SupportedType } from '../types';
 import { apiFetch, describeError } from '../lib/api';
@@ -7,14 +7,13 @@ interface UploadQueueItem {
   id: string;
   file: File;
   title: string;
-  status: 'queued' | 'uploading' | 'processing' | 'indexed' | 'error';
-  progress: number;
+  status: 'queued' | 'processing' | 'indexed' | 'error';
+  text?: string;
+  invalid?: boolean;
   error?: string;
-  documentId?: string;
 }
 
 interface UploadDropzoneProps {
-  supportedTypes: SupportedType[];
   onUploadComplete: () => void;
   onClose: () => void;
 }
@@ -40,237 +39,131 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function getExtensionFromMime(mime: string): string {
-  const mimeMap: Record<string, string> = {
-    'application/pdf': '.pdf',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-    'text/csv': '.csv',
-    'text/html': '.html',
-    'application/json': '.json',
-    'application/epub+zip': '.epub',
-    'text/plain': '.txt',
-    'text/markdown': '.md',
-  };
-  return mimeMap[mime] || '';
-}
+const extensions = (type: SupportedType) =>
+  type.extension.split(',').map(ext => ext.trim().replace(/^\./, '').toLowerCase());
 
-export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
-  supportedTypes,
-  onUploadComplete,
-  onClose,
-}) => {
+export const UploadDropzone: React.FC<UploadDropzoneProps> = ({ onUploadComplete, onClose }) => {
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
+  const [formats, setFormats] = useState<{ types: SupportedType[]; maxUploadBytes: number }>();
+  const [formatsError, setFormatsError] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
-  const [supportedExtensions, setSupportedExtensions] = useState<string>('');
   const [showTextInput, setShowTextInput] = useState(false);
   const [textContent, setTextContent] = useState('');
   const [textTitle, setTextTitle] = useState('');
+  const active = useRef(new Set<string>());
+  const busy = queue.some(item => item.status === 'queued' || item.status === 'processing');
 
-  // Build accept attribute from supported types
-  React.useEffect(() => {
-    const extensions = supportedTypes
-      .flatMap(t => t.extension.split(',').map(e => e.trim()))
-      .filter(e => e && !e.includes(' '))
-      .join(',');
-    setSupportedExtensions(extensions);
-  }, [supportedTypes]);
+  const loadFormats = useCallback(async () => {
+    setFormatsError('');
+    try {
+      setFormats(await apiFetch('/documents/supported-types'));
+    } catch (error) {
+      setFormatsError(describeError(error, 'Could not load supported formats'));
+    }
+  }, []);
 
-  const validateFile = (file: File): string | null => {
-    if (file.size > MAX_FILE_SIZE) {
-      return `File exceeds ${formatSize(MAX_FILE_SIZE)} limit`;
-    }
-    
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    const allowedExtensions = supportedTypes.flatMap(t => 
-      t.extension.split(',').map(e => e.trim().toLowerCase())
-    ).filter(Boolean);
-    
-    if (ext && !allowedExtensions.includes(ext) && !allowedExtensions.some(a => a.includes('.'))) {
-      return `File type .${ext} is not supported`;
-    }
-    
-    return null;
+  useEffect(() => { void loadFormats(); }, [loadFormats]);
+
+  const supportedTypes = formats?.types ?? [];
+  const maxBytes = formats?.maxUploadBytes ?? MAX_FILE_SIZE;
+  const supportedExtensions = supportedTypes.flatMap(extensions).map(ext => '.' + ext).join(',');
+  const getFileTypeLabel = (file: File) => {
+    const name = file.name.toLowerCase();
+    return supportedTypes.find(type =>
+      extensions(type).some(ext => name === ext || name.endsWith('.' + ext))
+    )?.label;
   };
 
-  const addFiles = useCallback((files: FileList | File[]) => {
-    const newItems: UploadQueueItem[] = [];
-    
-    Array.from(files).forEach(file => {
-      const error = validateFile(file);
-      if (error) {
-        newItems.push({
-          id: crypto.randomUUID(),
-          file,
-          title: file.name.replace(/\.[^/.]+$/, ''),
-          status: 'error',
-          progress: 0,
-          error,
-        });
-        return;
-      }
-
-      newItems.push({
-        id: crypto.randomUUID(),
-        file,
-        title: file.name.replace(/\.[^/.]+$/, ''),
-        status: 'queued',
-        progress: 0,
-      });
+  const addFiles = (files: FileList) => {
+    if (!formats) return;
+    const items = Array.from(files, (file): UploadQueueItem => {
+      const error = !file.size ? 'File is empty' :
+        file.size > maxBytes ? 'File exceeds ' + formatSize(maxBytes) + ' limit' :
+        !getFileTypeLabel(file) ? 'File type is not supported' : undefined;
+      return {
+        id: crypto.randomUUID(), file, title: file.name.replace(/\.[^/.]+$/, '').trim() || file.name,
+        status: error ? 'error' : 'queued', invalid: Boolean(error), error,
+      };
     });
+    setQueue(prev => [...prev, ...items]);
+  };
 
-    setQueue(prev => [...prev, ...newItems]);
-  }, []);
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
     setIsDragOver(false);
-    if (e.dataTransfer.files.length > 0) {
-      addFiles(e.dataTransfer.files);
-    }
-  }, [addFiles]);
+    addFiles(event.dataTransfer.files);
+  };
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(true);
-  }, []);
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files) addFiles(event.target.files);
+    event.target.value = '';
+  };
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(false);
-  }, []);
-
-  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      addFiles(e.target.files);
-      e.target.value = '';
-    }
-  }, [addFiles]);
-
-  const uploadFile = async (item: UploadQueueItem) => {
-    setQueue(prev => prev.map(i => i.id === item.id ? { ...i, status: 'uploading' } : i));
-
+  const uploadFile = useCallback(async (item: UploadQueueItem) => {
+    active.current.add(item.id);
+    const update = (update: Partial<UploadQueueItem>) => {
+      setQueue(prev => prev.map(row => row.id === item.id ? { ...row, ...update } : row));
+    };
+    update({ status: 'processing' });
     try {
-      const fileBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result as string;
-          const base64 = result.split(',')[1] || result;
-          resolve(base64);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(item.file);
-      });
-
-      setQueue(prev => prev.map(i => i.id === item.id ? { ...i, status: 'processing', progress: 50 } : i));
-
-      const res = await apiFetch<{ document: { id: string } }>('/documents/upload', {
-        method: 'POST',
-        body: {
-          title: item.title.trim(),
-          filename: item.file.name,
-          fileBase64,
-          fileSize: item.file.size,
-        },
-      });
-
-      setQueue(prev => prev.map(i => i.id === item.id ? { 
-        ...i, 
-        status: 'indexed', 
-        progress: 100,
-        documentId: res.document?.id 
-      } : i));
-
+      if (item.text !== undefined) {
+        await apiFetch('/documents/upload', {
+          method: 'POST',
+          body: { title: item.title, filename: item.file.name, textContent: item.text },
+        });
+      } else {
+        const body = new FormData();
+        body.append('file', item.file);
+        body.append('title', item.title);
+        await apiFetch('/documents/upload-file', { method: 'POST', body });
+      }
+      update({ status: 'indexed' });
       onUploadComplete();
-    } catch (err) {
-      setQueue(prev => prev.map(i => i.id === item.id ? { 
-        ...i, 
-        status: 'error', 
-        error: describeError(err, 'Upload failed') 
-      } : i));
+    } catch (error) {
+      update({ status: 'error', error: describeError(error, 'Upload failed') });
+    } finally {
+      active.current.delete(item.id);
     }
-  }, []);
+  }, [onUploadComplete]);
 
-  const uploadTextContent = async () => {
-    if (!textContent.trim() || !textTitle.trim()) return;
+  useEffect(() => {
+    const available = MAX_CONCURRENT_UPLOADS - active.current.size;
+    queue.filter(item => item.status === 'queued' && !active.current.has(item.id))
+      .slice(0, available).forEach(item => { void uploadFile(item); });
+  }, [queue, uploadFile]);
 
-    const id = crypto.randomUUID();
-    setQueue(prev => [...prev, {
-      id,
-      file: new File([textContent], `${textTitle}.txt`, { type: 'text/plain' }),
-      title: textTitle,
-      status: 'uploading',
-      progress: 0,
-    }]);
-
-    try {
-      const res = await apiFetch<{ document: { id: string } }>('/documents/upload', {
-        method: 'POST',
-        body: {
-          title: textTitle.trim(),
-          filename: `${textTitle.trim()}.txt`,
-          textContent: textContent.trim(),
-          fileSize: textContent.length,
-        },
-      });
-
-      setQueue(prev => prev.map(i => i.id === id ? { 
-        ...i, 
-        status: 'indexed', 
-        progress: 100,
-        documentId: res.document?.id 
-      } : i));
-
-      setTextContent('');
-      setTextTitle('');
-      setShowTextInput(false);
-      onUploadComplete();
-    } catch (err) {
-      setQueue(prev => prev.map(i => i.id === id ? { 
-        ...i, 
-        status: 'error', 
-        error: describeError(err, 'Upload failed') 
-      } : i));
-    }
+  const uploadTextContent = () => {
+    const title = textTitle.trim();
+    const text = textContent.trim();
+    if (!title || !text) return;
+    const item: UploadQueueItem = {
+      id: crypto.randomUUID(), title, text, status: 'queued',
+      file: new File([text], title + '.txt', { type: 'text/plain' }),
+    };
+    setQueue(prev => [...prev, item]);
+    setTextTitle('');
+    setTextContent('');
+    setShowTextInput(false);
   };
 
   const retryUpload = (id: string) => {
-    const item = queue.find(i => i.id === id);
-    if (item && item.status === 'error') {
-      setQueue(prev => prev.map(i => i.id === id ? { ...i, status: 'queued', progress: 0, error: undefined } : i));
-    }
+    setQueue(prev => prev.map(item => item.id === id && !item.invalid
+      ? { ...item, status: 'queued', error: undefined } : item));
   };
 
   const removeFromQueue = (id: string) => {
-    setQueue(prev => prev.filter(i => i.id !== id));
-  };
-
-  // Process queue with concurrency limit
-  React.useEffect(() => {
-    const processing = queue.filter(i => i.status === 'uploading' || i.status === 'processing').length;
-    const queued = queue.find(i => i.status === 'queued');
-    
-    if (queued && processing < MAX_CONCURRENT_UPLOADS) {
-      uploadFile(queued);
-    }
-  }, [queue, uploadFile]);
-
-  const getFileTypeLabel = (file: File) => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    const type = supportedTypes.find(t => 
-      t.extension.split(',').map(e => e.trim().toLowerCase()).includes(ext || '')
-    );
-    return type?.label || 'Document';
+    setQueue(prev => prev.filter(item => item.id !== id));
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div role="dialog" aria-modal="true" aria-label="Ingest Documents" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className={`bg-slate-900 border border-slate-800 rounded-lg w-full max-w-2xl shadow-2xl flex flex-col transition-all ${isDragOver ? 'border-indigo-500/50 bg-slate-900/80' : ''}`}>
         <div className="flex items-center justify-between p-4 border-b border-slate-800">
           <h3 className="text-sm font-semibold text-white">Ingest Documents</h3>
           <button
             onClick={onClose}
+            disabled={busy}
+            aria-label="Close upload dialog"
             className="p-1 text-slate-400 hover:text-white rounded transition-colors"
           >
             <X className="w-4 h-4" />
@@ -286,13 +179,14 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                 : 'border-slate-800 hover:border-slate-700 bg-slate-950/60'
             }`}
             onDrop={handleDrop}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
+            onDragOver={event => { event.preventDefault(); setIsDragOver(true); }}
+            onDragLeave={() => setIsDragOver(false)}
           >
             <input
               type="file"
               id="file-upload"
               multiple
+              disabled={!formats}
               accept={supportedExtensions}
               onChange={handleFileSelect}
               className="hidden"
@@ -303,13 +197,19 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                 Click to choose files or drag and drop
               </p>
               <p className="text-slate-500 text-[11px]">
-                Up to {MAX_CONCURRENT_UPLOADS} files at a time · Max {formatSize(MAX_FILE_SIZE)} each
+                Up to {MAX_CONCURRENT_UPLOADS} files at a time · Max {formatSize(maxBytes)} each
               </p>
               <p className="text-slate-500 text-[11px] mt-1">
-                Supported: {supportedTypes.map(t => t.label).join(', ')}
+                {formats ? 'Supported: ' + supportedTypes.map(t => t.label).join(', ') : 'Loading supported file types…'}
               </p>
             </label>
           </div>
+
+          {formatsError && (
+            <p role="alert" className="text-red-400">
+              {formatsError} <button type="button" className="underline" onClick={loadFormats}>Retry</button>
+            </p>
+          )}
 
           {/* Or paste text */}
           <button
@@ -362,7 +262,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
             <div className="border-t border-slate-800 pt-4 space-y-3 max-h-64 overflow-y-auto">
               <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <span>Upload Queue ({queue.length})</span>
-                {queue.some(i => i.status === 'uploading' || i.status === 'processing') && (
+                {queue.some(i => i.status === 'processing') && (
                   <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
                 )}
               </div>
@@ -378,11 +278,11 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {getFileIcon(item.file)}
+                        {React.createElement(getFileIcon(item.file))}
                         <div className="min-w-0">
                           <p className="font-medium text-white truncate">{item.title || item.file.name}</p>
                           <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                            <span>{getFileTypeLabel(item.file)}</span>
+                            <span>{getFileTypeLabel(item.file) ?? 'Document'}</span>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono">{formatSize(item.file.size)}</span>
                           </p>
@@ -391,17 +291,6 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                       <div className="flex items-center gap-2 shrink-0">
                         {item.status === 'queued' && (
                           <span className="text-[11px] text-slate-400">Queued</span>
-                        )}
-                        {item.status === 'uploading' && (
-                          <div className="flex items-center gap-2 w-32">
-                            <div className="h-1.5 bg-slate-800 rounded-full flex-1 overflow-hidden">
-                              <div 
-                                className="h-full bg-indigo-500 rounded-full transition-all"
-                                style={{ width: `${item.progress}%` }}
-                              />
-                            </div>
-                            <span className="text-[11px] text-slate-400 font-mono">{item.progress}%</span>
-                          </div>
                         )}
                         {item.status === 'processing' && (
                           <div className="flex items-center gap-2">
@@ -415,7 +304,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                         {item.status === 'error' && (
                           <span className="text-[11px] text-red-400 font-medium">Failed</span>
                         )}
-                        {item.status === 'error' && (
+                        {item.status === 'error' && !item.invalid && (
                           <button
                             onClick={() => retryUpload(item.id)}
                             className="px-2 py-1 text-[11px] text-indigo-400 hover:text-indigo-300 border border-indigo-800/50 rounded"
@@ -425,6 +314,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                         )}
                         <button
                           onClick={() => removeFromQueue(item.id)}
+                          disabled={item.status === 'processing'}
                           className="p-1 text-slate-500 hover:text-red-400 transition-colors"
                           title="Remove from queue"
                         >
@@ -434,14 +324,6 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
                     </div>
                     {item.error && (
                       <p className="text-red-400 text-[11px] pl-10">{item.error}</p>
-                    )}
-                    {item.status === 'uploading' && (
-                      <div className="h-1 bg-slate-800 rounded-full overflow-hidden ml-10">
-                        <div 
-                          className="h-full bg-indigo-500 rounded-full transition-all"
-                          style={{ width: `${item.progress}%` }}
-                        />
-                      </div>
                     )}
                   </div>
                 ))}
@@ -453,6 +335,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
             <button
               type="button"
               onClick={onClose}
+            disabled={busy}
               className="px-3.5 py-1.5 rounded text-slate-300 bg-slate-800 hover:bg-slate-700 transition-colors"
             >
               Close

@@ -37,7 +37,7 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
         rows_data = []
         row_count = 0
 
-        for row_idx, row in enumerate(sheet.iter_rows(values_only=True)):
+        for row in sheet.iter_rows(values_only=True):
             # Skip completely empty rows
             if all(cell is None or cell == "" for cell in row):
                 continue
@@ -89,8 +89,3 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
 
     wb.close()
     return pages if pages else [DocumentPage(page_number=1, text="", char_count=0)]
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("xlsx", extract)

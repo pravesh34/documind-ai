@@ -7,7 +7,6 @@ from app.core.errors import AppError
 from app.domain import DocumentPage
 from app.rag.extraction import split_text_into_pages
 
-
 # Tags to remove completely (including their content)
 REMOVE_TAGS = {"script", "style", "nav", "header", "footer", "aside", "noscript", "iframe", "svg"}
 
@@ -171,8 +170,3 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
         page.source_type = "html"
         page.section_label = f"Page {page.page_number}"
     return pages
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("html", extract)

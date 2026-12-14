@@ -6,6 +6,7 @@
  * relative URLs work in both modes.
  */
 
+import type { SupportedType } from '../types';
 import { aiConfigHeader } from './aiConfig';
 
 /**

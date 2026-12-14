@@ -14,7 +14,7 @@ from app.core.utils import sha256_bytes, sha256_text, truncate
 from app.domain import ChunkRecord, DocumentPage, DocumentRecord, utc_now
 from app.rag.chunking import split_pages, to_chunk_records
 from app.rag.entities import EntityExtractor
-from app.rag.extractors import detect_file_type, extract_pages, split_text_into_pages
+from app.rag.extractors import detect_file_type, extract_pages
 from app.repositories.base import DocumentRepository
 
 logger = get_logger("services.ingestion")
@@ -64,7 +64,7 @@ class IngestionService:
             raise AppError(
                 422,
                 "VALIDATION_ERROR",
-                "Provide a PDF file or non-empty text content.",
+                "Provide a file or non-empty text content.",
             )
 
         if text and len(text) > self.settings.max_text_chars:
@@ -74,7 +74,10 @@ class IngestionService:
                 f"Text content exceeds {self.settings.max_text_chars} characters.",
             )
 
-        file_type = detect_file_type(filename, mime_type, data) if data is not None else "text"
+        file_type = (
+            await asyncio.to_thread(detect_file_type, filename, mime_type, data)
+            if data is not None else "text"
+        )
         if data is not None:
             checksum = sha256_bytes(data)
             actual_size = len(data)
@@ -82,7 +85,7 @@ class IngestionService:
             checksum = sha256_text(text or "")
             actual_size = file_size or len((text or "").encode("utf-8"))
 
-        pages = await self._extract_pages(filename, file_type, data, text)
+        pages = await self._extract_pages(file_type, data, text)
         drafts = split_pages(pages, self.settings)
         if not drafts:
             raise AppError(
@@ -112,7 +115,7 @@ class IngestionService:
             title=title,
             filename=filename,
             file_size=actual_size,
-            mime_type=mime_type,
+            mime_type=mime_type or "application/octet-stream",
             checksum=checksum,
             page_count=len([page for page in pages if page.text.strip()]) or len(pages),
             status="ready",
@@ -177,13 +180,11 @@ class IngestionService:
 
     async def _extract_pages(
         self,
-        filename: str,
-        mime_type: str,
+        file_type: str,
         data: bytes | None,
         text: str | None,
     ) -> list[DocumentPage]:
         if data is not None:
-            file_type = detect_file_type(filename, mime_type, data)
             return await asyncio.to_thread(extract_pages, data, file_type, self.settings)
 
         if text is not None:

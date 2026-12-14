@@ -89,6 +89,7 @@ class CitationModel(APISchema):
     lexical_score: float = 0.0
     combined_score: float = 0.0
     source: str = "dense"
+    section_label: str | None = None
 
 
 class ChatResponse(APISchema):

@@ -358,3 +358,117 @@ def test_ollama_url_override_blocked_when_disallowed():
         )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "INVALID_AI_CONFIG"
+
+
+def _format_fixture(extension: str) -> bytes:
+    fact = "Helios budget is 4.2 million USD."
+    if extension == "pdf":
+        return _build_pdf(fact)
+    if extension == "csv":
+        return f"Project,Details\nHelios,{fact}\n".encode()
+    if extension == "html":
+        return f"<article><p>{fact}</p></article>".encode()
+    if extension == "json":
+        return ('{"details": "' + fact + '"}').encode()
+    if extension in {"txt", "md"}:
+        return fact.encode()
+
+    buffer = io.BytesIO()
+    if extension == "docx":
+        from docx import Document
+
+        document = Document()
+        document.add_heading("Quarterly report", level=1)
+        document.add_paragraph(fact)
+        document.save(buffer)
+    elif extension == "pptx":
+        from pptx import Presentation
+
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[0])
+        slide.shapes.title.text = fact
+        presentation.save(buffer)
+    elif extension == "xlsx":
+        from openpyxl import Workbook
+
+        workbook = Workbook()
+        workbook.active.title = "Finance"
+        workbook.active.append(["Project", "Details"])
+        workbook.active.append(["Helios", fact])
+        workbook.save(buffer)
+    else:
+        from ebooklib import epub
+
+        book = epub.EpubBook()
+        book.set_identifier("helios")
+        book.set_title("Helios report")
+        book.set_language("en")
+        chapter = epub.EpubHtml(title="Finance", file_name="finance.xhtml", lang="en")
+        chapter.content = f"<h1>Finance</h1><p>{fact}</p>"
+        book.add_item(chapter)
+        book.toc = [chapter]
+        book.add_item(epub.EpubNcx())
+        book.add_item(epub.EpubNav())
+        book.spine = [chapter]
+        epub.write_epub(buffer, book)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("extension", ["pdf", "docx", "pptx", "xlsx", "csv",
+                                       "html", "json", "epub", "txt", "md"])
+def test_format_upload_and_chat_cite_stored_section(client: TestClient, extension: str):
+    uploaded = client.post(
+        f"{API}/documents/upload-file",
+        files={"file": (f"report.{extension}", _format_fixture(extension))},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["document"]["id"]
+    try:
+        document = client.get(f"{API}/documents/{document_id}").json()["document"]
+        source_type = "text" if extension in {"txt", "md"} else extension
+        assert document["sourceType"] == source_type
+        page = document["pages"][0]
+        assert "Helios budget is 4.2 million USD." in page["text"]
+        if extension == "docx":
+            assert page["text"].count("# Quarterly report") == 1
+        label = page["sectionLabel"]
+        assert label
+        assert document["chunks"][0]["sectionLabel"] == label
+
+        answer = client.post(
+            f"{API}/chat",
+            json={"query": "What is the Helios budget?", "targetDocumentId": document_id},
+        )
+        assert answer.status_code == 200, answer.text
+        assert any(citation["sectionLabel"] == label and citation["documentId"] == document_id
+                   for citation in answer.json()["citations"]), answer.text
+    finally:
+        client.delete(f"{API}/documents/{document_id}")
+
+
+def test_supported_types_are_routable(client: TestClient):
+    response = client.get(f"{API}/documents/supported-types")
+    assert response.status_code == 200, response.text
+    extensions = {ext.strip() for item in response.json()["types"]
+                  for ext in item["extension"].split(",")}
+    assert {"pdf", "docx", "pptx", "xlsx", "csv", "html", "json", "epub", "txt", "md"} <= extensions
+    assert "..." not in extensions
+
+
+@pytest.mark.parametrize(("filename", "content"), [
+    ("image.png", b"\x89PNG\r\n\x1a\n"),
+    ("image.gif", b"GIF89a"),
+    ("report.bin", b"\x01\x02\x03"),
+    ("broken.docx", b"PK\x03\x04broken"),
+])
+def test_unsupported_uploads_are_rejected(client: TestClient, filename: str, content: bytes):
+    response = client.post(f"{API}/documents/upload-file", files={"file": (filename, content)})
+    assert response.status_code == 415, response.text
+
+
+def test_upload_respects_configured_limit():
+    with TestClient(create_app(make_settings(max_upload_bytes=16))) as client:
+        response = client.post(
+            f"{API}/documents/upload-file", files={"file": ("report.txt", b"A" * 17)}
+        )
+        assert response.status_code == 413, response.text

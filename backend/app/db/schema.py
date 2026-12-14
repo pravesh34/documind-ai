@@ -54,6 +54,9 @@ def schema_statements(dimensions: int) -> list[str]:
         );
         """,
         """
+        ALTER TABLE documents ADD COLUMN IF NOT EXISTS source_type text;
+        """,
+        """
         CREATE INDEX IF NOT EXISTS documents_tenant_created_idx
           ON documents (tenant_id, created_at DESC);
         """,
@@ -76,6 +79,9 @@ def schema_statements(dimensions: int) -> list[str]:
           end_char       integer NOT NULL DEFAULT 0,
           tsv            tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED
         );
+        """,
+        """
+        ALTER TABLE chunks ADD COLUMN IF NOT EXISTS section_label text;
         """,
         """
         CREATE INDEX IF NOT EXISTS chunks_tenant_document_idx

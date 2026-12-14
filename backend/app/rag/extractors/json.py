@@ -42,8 +42,3 @@ def extract(data: bytes, settings: Settings) -> list[DocumentPage]:
         page.source_type = "json"
         page.section_label = f"Page {page.page_number}"
     return pages
-
-
-# Register on import
-from app.rag.extractors import register_extractor
-register_extractor("json", extract)

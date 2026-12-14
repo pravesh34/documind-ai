@@ -7,7 +7,6 @@ facts referenced by the benchmark dataset.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from app.rag.extractors import detect_file_type
 
 
 @dataclass(frozen=True, slots=True)
